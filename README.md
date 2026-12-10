@@ -27,13 +27,13 @@ A self-hosted, AI-powered enterprise policy intelligence system leveraging Retri
 
 ## Development Progress
 
-**Last Completed Sprint:** 01 — Local Project Setup
+**Last Completed Sprint:** 02 — Single Management Login
 
 **Status:** Successfully Completed
 
-**Overall Progress:** 5%
+**Overall Progress:** 10%
 
-**Next Sprint:** 02 — Single Management Login
+**Next Sprint:** 03 — Policy Storage
 
 The project follows a structured 20-sprint development
 roadmap, with each sprint representing 5% of the
@@ -59,6 +59,12 @@ Enterprise-Policy-Intelligence/
 | React frontend initialization | ✅ Completed |
 | Frontend-backend integration | ✅ Completed |
 | Final foundation testing | ✅ Completed |
+| Single management login | ✅ Completed |
+| Argon2id password hashing | ✅ Completed |
+| Server-side session management | ✅ Completed |
+| Protected management endpoints | ✅ Completed |
+| Authentication and security testing | ✅ Completed |
+| Policy storage | ⏳ Pending |
 | Policy management | ⏳ Pending |
 | Document processing | ⏳ Pending |
 | Hybrid retrieval | ⏳ Pending |

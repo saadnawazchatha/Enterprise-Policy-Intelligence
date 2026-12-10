@@ -1,3 +1,5 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -10,9 +12,28 @@ from app.config import (
     DATA_DIR,
 )
 
+from app.auth.sessions import initialize_session_database
 
-# Create the persistent data directory if it does not exist.
-DATA_DIR.mkdir(parents=True, exist_ok=True)
+from app.auth.routes import (
+    auth_router,
+    management_router,
+)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Initialize application resources during startup."""
+
+    # Create persistent application storage.
+    DATA_DIR.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
+
+    # Initialize the server-side session database.
+    initialize_session_database()
+
+    yield
 
 
 # Initialize the FastAPI application.
@@ -20,22 +41,29 @@ app = FastAPI(
     title=APP_NAME,
     version=APP_VERSION,
     description="AI-powered enterprise policy intelligence system.",
+    lifespan=lifespan,
 )
 
 
-# Allow communication between the frontend and backend.
+# Configure frontend-backend communication.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[FRONTEND_URL],
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type", "X-Policy-Request"],
 )
 
 
-# Root endpoint providing basic application information.
+# Register application API routers.
+app.include_router(auth_router)
+app.include_router(management_router)
+
+
 @app.get("/", tags=["System"])
 def root():
+    """Return basic application information."""
+
     return {
         "application": APP_NAME,
         "version": APP_VERSION,
@@ -43,9 +71,10 @@ def root():
     }
 
 
-# Health-check endpoint for monitoring backend availability.
 @app.get("/api/health", tags=["System"])
 def health_check():
+    """Report backend availability."""
+
     return {
         "status": "healthy",
         "service": APP_NAME,
@@ -53,7 +82,6 @@ def health_check():
     }
 
 
-# Start the backend using the configured host and port.
 if __name__ == "__main__":
     import uvicorn
 
