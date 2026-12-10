@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import "./ManagerPanel.css";
+import PolicyUpload from "./PolicyUpload";
 
 
 // Authentication response structure.
@@ -258,6 +259,14 @@ function ManagerPanel() {
           >
             Verify Management Access
           </button>
+
+          <PolicyUpload
+            onSessionExpired={() => {
+              setManager(null);
+              setMessage("");
+              setError("Session expired. Please sign in again.");
+            }}
+          />
 
           <button
             type="button"

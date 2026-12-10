@@ -3,3 +3,7 @@ uvicorn[standard]
 python-dotenv
 argon2-cffi
 SQLAlchemy>=2.0,<2.1
+python-multipart
+pypdf
+python-docx
+Pillow

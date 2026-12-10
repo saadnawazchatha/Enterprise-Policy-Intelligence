@@ -20,6 +20,7 @@ A self-hosted, AI-powered enterprise policy intelligence system leveraging Retri
 | Frontend | React, TypeScript, Vite |
 | Database | SQLite, SQLAlchemy |
 | Vector Database | Qdrant |
+| Document Validation | pypdf, python-docx, Pillow |
 | Document Processing | Docling, Tesseract OCR |
 | Embeddings | Sentence Transformers |
 | LLM Inference | llama.cpp |
@@ -27,13 +28,13 @@ A self-hosted, AI-powered enterprise policy intelligence system leveraging Retri
 
 ## Development Progress
 
-**Last Completed Sprint:** 03 — Policy Storage
+**Last Completed Sprint:** 04 — Upload Policies
 
 **Status:** Successfully Completed
 
-**Overall Progress:** 15%
+**Overall Progress:** 20%
 
-**Next Sprint:** 04 — Upload Policies
+**Next Sprint:** 05 — Read PDF and Word Files
 
 The project follows a structured 20-sprint development
 roadmap, with each sprint representing 5% of the
@@ -44,8 +45,27 @@ planned project scope.
 ```text
 Enterprise-Policy-Intelligence/
 ├── backend/
+│   ├── app/
+│   │   ├── auth/                  # Authentication and session management
+│   │   ├── policies/              # Policy storage, uploads and processing jobs
+│   │   ├── config.py              # Application configuration
+│   │   └── main.py                # FastAPI entry point
+│   ├── scripts/                   # Setup and development utilities
+│   ├── requirements.txt
+│   └── .env.example
 ├── frontend/
-├── data/
+│   ├── src/
+│   │   ├── components/            # Authentication and policy upload interfaces
+│   │   ├── assets/
+│   │   └── App.tsx
+│   ├── public/
+│   ├── package.json
+│   ├── vite.config.ts
+│   └── .env.example
+├── data/                          # Local persistent storage (Git ignored)
+│   ├── policies/                  # Original policy documents
+│   ├── auth.sqlite3               # Authentication database
+│   └── policy_catalog.sqlite3     # Policy catalog and processing jobs
 ├── .gitignore
 └── README.md
 ```
@@ -72,10 +92,19 @@ Enterprise-Policy-Intelligence/
 | Processing state management | ✅ Completed |
 | Active-version tracking | ✅ Completed |
 | Policy storage and regression testing | ✅ Completed |
-| Policy uploads | ⏳ Pending |
-| Document processing | ⏳ Pending |
+| PDF, DOCX, PNG and JPEG uploads | ✅ Completed |
+| Document format and readability validation | ✅ Completed |
+| Configurable upload size restrictions | ✅ Completed |
+| Duplicate submission prevention | ✅ Completed |
+| Concurrent duplicate prevention | ✅ Completed |
+| Persistent processing job queue | ✅ Completed |
+| Processing job status tracking | ✅ Completed |
+| Frontend policy upload interface | ✅ Completed |
+| Automated upload testing | ✅ Completed |
+| PDF and Word document extraction | ⏳ Pending |
 | OCR integration | ⏳ Pending |
-| Policy management | ⏳ Pending |
+| Traceable document chunking | ⏳ Pending |
+| Policy replacement and deletion | ⏳ Pending |
 | Hybrid retrieval | ⏳ Pending |
 | Local LLM integration | ⏳ Pending |
 | Answer and citation verification | ⏳ Pending |

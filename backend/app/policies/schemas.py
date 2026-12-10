@@ -39,3 +39,27 @@ class ReaderPolicyResponse(BaseModel):
     description: str | None
     active_version_id: str
     version_number: int
+
+class ProcessingJobResponse(BaseModel):
+    """Processing job information available to the manager."""
+
+    id: str
+    policy_id: str
+    version_id: str
+
+    state: str
+    version_state: str
+
+    attempts: int
+    error_message: str | None
+
+    created_at: int
+    updated_at: int
+
+
+class PolicyUploadResponse(BaseModel):
+    """Response returned after a policy upload."""
+
+    message: str
+    duplicate: bool
+    job: ProcessingJobResponse

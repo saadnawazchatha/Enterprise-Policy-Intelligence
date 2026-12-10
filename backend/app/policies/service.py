@@ -12,6 +12,8 @@ from app.policies.models import (
     Policy,
     PolicyVersion,
     VersionState,
+    ProcessingJob,
+    JobState,
 )
 
 from app.policies.schemas import (
@@ -50,6 +52,8 @@ def create_policy(
     description: str | None,
     original_filename: str,
     source: BinaryIO,
+    *,
+    submission_key: str | None = None,
 ) -> PolicyResponse:
     """Create a policy and its first pending document version."""
 
@@ -123,6 +127,21 @@ def create_policy(
             session.add(version)
             session.flush()
 
+            # Create a durable processing job for validated uploads.
+            if submission_key is not None:
+                job = ProcessingJob(
+                    id=str(uuid4()),
+                    version_id=version_id,
+                    submission_key=submission_key,
+                    state=JobState.QUEUED.value,
+                    attempts=0,
+                    error_message=None,
+                    created_at=created_at,
+                    updated_at=created_at,
+                )
+                session.add(job)
+                session.flush()
+            
             result = build_policy_response(
                 policy,
                 [version],

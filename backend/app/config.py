@@ -13,7 +13,7 @@ load_dotenv(ENV_FILE)
 
 # Application configuration.
 APP_NAME = os.getenv("APP_NAME", "Enterprise Policy Intelligence")
-APP_VERSION = os.getenv("APP_VERSION", "0.3.0")
+APP_VERSION = os.getenv("APP_VERSION", "0.4.0")
 
 # Backend server configuration.
 APP_HOST = os.getenv("APP_HOST", "127.0.0.1")
@@ -36,6 +36,26 @@ POLICY_DB_PATH = DATA_DIR / "policy_catalog.sqlite3"
 
 # Persistent storage for original policy documents.
 POLICY_FILES_DIR = DATA_DIR / "policies"
+
+# Maximum permitted policy document size.
+MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB", "20"))
+
+if not 1 <= MAX_UPLOAD_MB <= 100:
+    raise ValueError("MAX_UPLOAD_MB must be between 1 and 100.")
+
+MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
+
+# Allow additional space for multipart headers and form fields.
+MAX_UPLOAD_REQUEST_BYTES = MAX_UPLOAD_BYTES + (128 * 1024)
+
+# Supported policy document extensions.
+ALLOWED_UPLOAD_EXTENSIONS = {
+    ".pdf",
+    ".docx",
+    ".png",
+    ".jpg",
+    ".jpeg",
+}
 
 # Manager account configuration.
 MANAGER_USERNAME = os.getenv("MANAGER_USERNAME", "admin")

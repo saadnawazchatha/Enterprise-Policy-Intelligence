@@ -139,3 +139,82 @@ class PolicyVersion(Base):
         nullable=False,
         default=lambda: int(time.time()),
     )
+
+class JobState(str, Enum):
+    """Possible states of a document processing job."""
+
+    QUEUED = "queued"
+    RUNNING = "running"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+
+
+class ProcessingJob(Base):
+    """Durable processing job associated with a policy version."""
+
+    __tablename__ = "processing_jobs"
+
+    __table_args__ = (
+        CheckConstraint(
+            "state IN "
+            "('queued', 'running', 'succeeded', "
+            "'failed', 'cancelled')",
+            name="ck_processing_job_state",
+        ),
+        CheckConstraint(
+            "attempts >= 0",
+            name="ck_processing_job_attempts",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(
+        String(36),
+        primary_key=True,
+    )
+
+    version_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("policy_versions.id"),
+        nullable=False,
+        unique=True,
+    )
+
+    # A unique fingerprint prevents duplicate submissions.
+    submission_key: Mapped[str] = mapped_column(
+        String(64),
+        nullable=False,
+        unique=True,
+    )
+
+    state: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+        default=JobState.QUEUED.value,
+        index=True,
+    )
+
+    attempts: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+    )
+
+    error_message: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+        default=None,
+    )
+
+    created_at: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=lambda: int(time.time()),
+    )
+
+    updated_at: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=lambda: int(time.time()),
+        onupdate=lambda: int(time.time()),
+    )
