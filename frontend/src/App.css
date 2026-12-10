@@ -1,0 +1,74 @@
+.container {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  text-align: center;
+  box-sizing: border-box;
+}
+
+.label {
+  color: #60a5fa;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 4px;
+}
+
+h1 {
+  font-size: clamp(32px, 5vw, 44px);
+  margin: 20px 0 12px;
+}
+
+.description {
+  color: #94a3b8;
+  font-size: 16px;
+}
+
+.status-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 30px;
+  padding: 18px 24px;
+  background: #111827;
+  border: 1px solid #273449;
+  border-radius: 12px;
+}
+
+.status-indicator {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.healthy {
+  color: #22c55e;
+}
+
+.unavailable {
+  color: #ef4444;
+}
+
+.checking {
+  color: #eab308;
+}
+
+.status-indicator.healthy {
+  background: #22c55e;
+}
+
+.status-indicator.unavailable {
+  background: #ef4444;
+}
+
+.status-indicator.checking {
+  background: #eab308;
+}
+
+.version {
+  margin-top: 40px;
+  color: #64748b;
+  font-size: 12px;
+}

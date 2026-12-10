@@ -1,0 +1,45 @@
+# Python virtual environments
+.venv/
+venv/
+env/
+
+# Python cache
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Environment variables and credentials
+.env
+.env.*
+!.env.example
+
+# Frontend dependencies and builds
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Application data and policy documents
+/data/
+*.db
+*.sqlite
+*.sqlite3
+
+# AI models and model weights
+/models/
+*.gguf
+*.safetensors
+*.onnx
+*.pt
+
+# Logs and temporary files
+*.log
+*.tmp
+temp/
+
+# IDE configuration
+.vscode/
+.idea/
+
+# Operating system files
+.DS_Store
+Thumbs.db
