@@ -13,7 +13,7 @@ load_dotenv(ENV_FILE)
 
 # Application configuration.
 APP_NAME = os.getenv("APP_NAME", "Enterprise Policy Intelligence")
-APP_VERSION = os.getenv("APP_VERSION", "0.2.0")
+APP_VERSION = os.getenv("APP_VERSION", "0.3.0")
 
 # Backend server configuration.
 APP_HOST = os.getenv("APP_HOST", "127.0.0.1")
@@ -30,6 +30,12 @@ DATA_DIR = (BASE_DIR / os.getenv("DATA_DIR", "../data")).resolve()
 
 # Authentication database location.
 AUTH_DB_PATH = DATA_DIR / "auth.sqlite3"
+
+# Policy catalog database location.
+POLICY_DB_PATH = DATA_DIR / "policy_catalog.sqlite3"
+
+# Persistent storage for original policy documents.
+POLICY_FILES_DIR = DATA_DIR / "policies"
 
 # Manager account configuration.
 MANAGER_USERNAME = os.getenv("MANAGER_USERNAME", "admin")

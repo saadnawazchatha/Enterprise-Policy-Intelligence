@@ -88,7 +88,7 @@ function App() {
       <ManagerPanel />
 
       <p className="version">
-        Development Version 0.2.0
+        Development Version 0.3.0
       </p>
 
     </main>

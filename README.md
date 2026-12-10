@@ -18,7 +18,7 @@ A self-hosted, AI-powered enterprise policy intelligence system leveraging Retri
 |---|---|
 | Backend | Python 3.12, FastAPI |
 | Frontend | React, TypeScript, Vite |
-| Database | SQLite |
+| Database | SQLite, SQLAlchemy |
 | Vector Database | Qdrant |
 | Document Processing | Docling, Tesseract OCR |
 | Embeddings | Sentence Transformers |
@@ -27,13 +27,13 @@ A self-hosted, AI-powered enterprise policy intelligence system leveraging Retri
 
 ## Development Progress
 
-**Last Completed Sprint:** 02 — Single Management Login
+**Last Completed Sprint:** 03 — Policy Storage
 
 **Status:** Successfully Completed
 
-**Overall Progress:** 10%
+**Overall Progress:** 15%
 
-**Next Sprint:** 03 — Policy Storage
+**Next Sprint:** 04 — Upload Policies
 
 The project follows a structured 20-sprint development
 roadmap, with each sprint representing 5% of the
@@ -64,9 +64,18 @@ Enterprise-Policy-Intelligence/
 | Server-side session management | ✅ Completed |
 | Protected management endpoints | ✅ Completed |
 | Authentication and security testing | ✅ Completed |
-| Policy storage | ⏳ Pending |
-| Policy management | ⏳ Pending |
+| SQLite policy catalog | ✅ Completed |
+| SQLAlchemy integration | ✅ Completed |
+| Policy and version identifiers | ✅ Completed |
+| Persistent document storage | ✅ Completed |
+| SHA-256 document integrity | ✅ Completed |
+| Processing state management | ✅ Completed |
+| Active-version tracking | ✅ Completed |
+| Policy storage and regression testing | ✅ Completed |
+| Policy uploads | ⏳ Pending |
 | Document processing | ⏳ Pending |
+| OCR integration | ⏳ Pending |
+| Policy management | ⏳ Pending |
 | Hybrid retrieval | ⏳ Pending |
 | Local LLM integration | ⏳ Pending |
 | Answer and citation verification | ⏳ Pending |

@@ -19,6 +19,15 @@ from app.auth.routes import (
     management_router,
 )
 
+from app.policies.database import (
+    initialize_policy_database,
+)
+
+from app.policies.routes import (
+    management_policy_router,
+    reader_policy_router,
+)
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -30,8 +39,11 @@ async def lifespan(app: FastAPI):
         exist_ok=True,
     )
 
-    # Initialize the server-side session database.
+    # Initialize the authentication session database.
     initialize_session_database()
+
+    # Initialize the policy catalog and document storage.
+    initialize_policy_database()
 
     yield
 
@@ -55,9 +67,14 @@ app.add_middleware(
 )
 
 
-# Register application API routers.
+# Register authentication routers.
 app.include_router(auth_router)
 app.include_router(management_router)
+
+
+# Register policy management and reader routers.
+app.include_router(management_policy_router)
+app.include_router(reader_policy_router)
 
 
 @app.get("/", tags=["System"])
