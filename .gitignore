@@ -7,6 +7,13 @@ env/
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Testing and coverage artifacts
+.coverage
+.coverage.*
+htmlcov/
 
 # Environment variables and credentials
 .env
@@ -23,6 +30,20 @@ dist/
 *.db
 *.sqlite
 *.sqlite3
+
+# SQLite temporary files
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3-journal
+*.sqlite3-wal
+*.sqlite3-shm
+
+# Processing worker lock
+reader.lock
 
 # AI models and model weights
 /models/
