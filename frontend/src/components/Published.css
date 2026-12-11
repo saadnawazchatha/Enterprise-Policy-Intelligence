@@ -1,0 +1,54 @@
+.published {
+  width: min(100%, 680px);
+  box-sizing: border-box;
+  margin-top: 26px;
+  padding: 12px 24px 16px;
+  border: 1px solid #273449;
+  border-radius: 16px;
+  text-align: left;
+  background: #111827;
+}
+
+.published h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.clause {
+  margin: 14px 0;
+  padding: 14px;
+  border-left: 3px solid #5eead4;
+  background: #0b1120;
+  scroll-margin-top: 20px;
+}
+
+.clause:target {
+  outline: 2px solid #5eead4;
+}
+
+.clause small {
+  color: #94a3b8;
+}
+
+.clause a {
+  display: inline-block;
+  color: #93c5fd;
+  margin: 6px 15px 4px 0;
+  font-size: 14px;
+}
+
+.intake .manager-form textarea {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.intake details {
+  margin: 12px 0;
+}
+
+.intake button.withdraw:not(.manager-button) {
+  color: #fecdd3;
+  background: #351a27;
+  border-color: #91455a;
+}

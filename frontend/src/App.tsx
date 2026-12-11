@@ -1,8 +1,14 @@
 import { useEffect, useState } from "react";
+
 import ManagerPanel from "./components/ManagerPanel";
+import Published from "./components/Published";
+
 import "./App.css";
 
-type Health = { status: string; version?: string };
+type Health = {
+  status: string;
+  version?: string;
+};
 
 export default function App() {
   const [health, setHealth] = useState<Health>({
@@ -27,10 +33,16 @@ export default function App() {
         if (data.status !== "healthy") throw new Error();
 
         if (active) setHealth(data);
+
       } catch {
-        if (active) setHealth({ status: "unavailable" });
+        if (active) {
+          setHealth({ status: "unavailable" });
+        }
+
       } finally {
-        if (active) timer = setTimeout(check, 3000);
+        if (active) {
+          timer = setTimeout(check, 3000);
+        }
       }
     }
 
@@ -44,23 +56,33 @@ export default function App() {
 
   return (
     <main className="container">
-      <span className="label">ENTERPRISE AI SYSTEM</span>
+      <span className="label">
+        ENTERPRISE AI SYSTEM
+      </span>
 
       <h1>Enterprise Policy Intelligence</h1>
 
       <p className="description">
-        Manage policies and review extracted text.
+        Read current policies and trace each clause to its source.
       </p>
 
       <div className="status-card" role="status">
-        <span className={"status-indicator " + health.status} />
+        <span
+          className={"status-indicator " + health.status}
+        />
+
         <span>Backend</span>
+
         <strong className={health.status}>
           {health.status.toUpperCase()}
         </strong>
-        {health.version && <span>v{health.version}</span>}
+
+        {health.version && (
+          <span>v{health.version}</span>
+        )}
       </div>
 
+      <Published />
       <ManagerPanel />
     </main>
   );

@@ -2,24 +2,24 @@
 
 A self-hosted, AI-powered enterprise policy intelligence system being developed using Retrieval-Augmented Generation (RAG) to deliver evidence-grounded answers with verified source citations.
 
-The system is designed to help organizations manage internal policies, extract document contents, retrieve relevant information, and generate accurate answers using locally hosted AI models.
+The system is designed to help organizations manage internal policies, extract document contents, retrieve relevant information, and generate accurate answers using locally hosted AI models. The current milestone provides the document ingestion, traceable evidence, local indexing, publication, revision and withdrawal foundation. Question-based retrieval and answer generation are upcoming capabilities.
 
 ## Development Progress
 
 | Metric | Status |
 |---|---|
-| Current Version | 0.6.0 |
-| Last Completed Sprint | 06 — Read Scanned Policies |
-| Next Sprint | 07 — Create Traceable Passages |
+| Current Version | 0.10.0 |
+| Last Completed Sprint | 10 — Delete Policies |
+| Next Sprint | 11 — Retrieve Relevant Evidence |
 | Total Sprints | 20 |
-| Completed Sprints | 6 |
-| Remaining Sprints | 14 |
-| Overall Progress | 30% |
+| Completed Sprints | 10 |
+| Remaining Sprints | 10 |
+| Overall Progress | 50% |
 | Development Status | Under Active Development |
 
 **Overall Progress**
 
-`██████░░░░░░░░░░░░░░` **30%**
+`██████████░░░░░░░░░░` **50%**
 
 The project follows a structured 20-sprint development roadmap, with each sprint representing 5% of the planned project scope.
 
@@ -51,64 +51,58 @@ The project follows a structured 20-sprint development roadmap, with each sprint
 | Word Extraction | python-docx | ✅ Implemented |
 | OCR Engine | Tesseract OCR | ✅ Implemented |
 | PDF Rendering | pypdfium2 | ✅ Implemented |
-| Document Processing | Python Background Worker | ✅ Implemented |
+| Document Processing | Python Background Pipeline | ✅ Implemented |
 | Test Document Generation | ReportLab | ✅ Implemented |
-| Vector Database | Qdrant | ⏳ Planned |
-| Embeddings | Sentence Transformers, BGE-small-en-v1.5 | ⏳ Planned |
-| Keyword Search | BM25 | ⏳ Planned |
+| Vector Database | Local Qdrant (qdrant-client 1.20.0) | ✅ Implemented |
+| Embeddings | FastEmbed 0.9.1, BAAI/bge-small-en-v1.5 (384 dimensions, CPU) | ✅ Implemented |
+| Keyword Index | SQLite FTS5 / BM25 | ✅ Implemented |
+| Hybrid Evidence Retrieval | Semantic and keyword result ranking | ⏳ Planned |
 | LLM Inference | llama.cpp | ⏳ Planned |
 | Deployment | Docker | ⏳ Planned |
 
 ## System Architecture
 
 ```text
-                    React Frontend
-                           |
-                           v
-                      FastAPI
-                           |
-          +----------------+----------------+
-          |                |                |
-          v                v                v
-   Authentication    Policy Catalog    Document Storage
-          |                |                |
-          v                v                v
-       SQLite           SQLite        Original Files
-                           |
-                           v
-                  Processing Job Queue
-                           |
-                           v
-                   Background Worker
-                           |
-             +-------------+-------------+
-             |             |             |
-             v             v             v
-        PDF Reader    Word Reader    OCR Engine
-             |             |             |
-             +-------------+-------------+
-                           |
-                           v
-                  Structured JSON Layouts
-                           |
-                           v
-                 Document Chunking (Planned)
-                           |
-                           v
-                  Embedding Generation
-                           |
-                           v
-                 Qdrant Vector Database
-                           |
-                           v
-                     Hybrid Retrieval
-                           |
-                           v
-                       Local LLM
-                           |
-                           v
-                  Verified Policy Answers
+                         React Frontend
+                   Public Reader / Manager
+                                |
+                             FastAPI
+                                |
+            +-------------------+-------------------+
+            |                   |                   |
+      Authentication      Policy Catalog      Document Storage
+         SQLite          SQLite / FTS5         Original Files
+                                |
+                        Processing Job Queue
+                                |
+                    Background Pipeline Worker
+                                |
+                   PDF / Word / Image Extraction
+                         + Local Tesseract OCR
+                                |
+                       Structured JSON Layouts
+                                |
+                    Traceable Passage Generation
+                                |
+                +---------------+---------------+
+                |                               |
+         FastEmbed / BGE                  SQLite FTS5
+         Local Qdrant Vectors             Keyword Index
+                |                               |
+                +---------------+---------------+
+                                |
+                    Verified Version Publication
+                                |
+                    Current Policies / Evidence
+                                |
+                 Hybrid Evidence Retrieval (Planned)
+                                |
+                   Local LLM Answering (Planned)
+                                |
+                   Claim / Citation Verification (Planned)
 ```
+
+Metadata changes preserve policy identity. Replacement documents are processed as separate versions, and withdrawals block new reader requests immediately while the single pipeline worker completes cleanup.
 
 ## Implemented Features
 
@@ -222,6 +216,62 @@ The project follows a structured 20-sprint development roadmap, with each sprint
 
 **Status:** ✅ Completed
 
+### Sprint 07 — Create Traceable Passages
+
+- Deterministic, version-specific passage identifiers and repeatable generation
+- Passage splitting with overlap (360-character limit and 42-character overlap)
+- PDF page and document block references, heading paths and table coordinates
+- Table header and cell preservation, rule and exception linking
+- Persistent passage storage in the existing SQLite catalog
+- Manager-only evidence previews and original file access before publication
+- Version-aware public source endpoints and original PDF page links
+- Isolated passage and source-access acceptance tests
+
+**Status:** ✅ Completed
+
+### Sprint 08 — Build the Search Index
+
+- Local persistent Qdrant vector collection with cosine similarity
+- CPU-based FastEmbed encoding with BAAI/bge-small-en-v1.5 (384 dimensions)
+- Cached model weights and local policy-text processing
+- SQLite FTS5 keyword index with BM25 ranking support
+- Passage-level vector manifests, attempt and content integrity verification
+- Transactional publication only after semantic and keyword index checks
+- Single-worker pipeline with watch, retry and catalog-check commands
+- Partial-index recovery and isolated publication/index tests
+
+**Status:** ✅ Completed
+
+### Sprint 09 — Edit and Replace Policies
+
+- Authenticated title and description editing without creating a version
+- Validated replacement uploads under the same permanent policy identity
+- Active-version confirmation and stale request rejection
+- Pending replacement conflict and duplicate active-file protection
+- Independent extraction and indexing of replacement versions
+- Atomic active-version switch after verified publication
+- Preservation of the prior active policy on failed replacements
+- Superseded version history and HTTP 409 responses for superseded public sources
+- Removal of superseded keyword entries; historical vectors are not reader-visible sources
+- Isolated metadata, replacement and regression tests
+
+**Status:** ✅ Completed
+
+### Sprint 10 — Delete Policies
+
+- Manager-confirmed withdrawal using exact policy ID and expected active version
+- Immediate removal from public listings and HTTP 410 for withdrawn source links
+- Transactional clearing of active pointer and keyword entries
+- Cancellation of queued/running jobs and prevention of late publication
+- Background cleanup of all versions, vectors, files, passages, readings and catalog records
+- UUID-based path validation and symlink/junction checks
+- Persistent withdrawal markers and restart-safe, repeatable cleanup
+- Public React policy reader, passage viewer, related evidence and original source links
+- Management UI for metadata editing, replacement, version inspection and withdrawal
+- Isolated interruption-recovery, authorization and deletion tests
+
+**Status:** ✅ Completed
+
 ## Supported Document Formats
 
 | Format | Upload | Extraction | OCR |
@@ -241,46 +291,36 @@ Complex document layouts and uncertain OCR results may require manual review.
 ## Document Processing Workflow
 
 ```text
-Manager Upload
-       |
-       v
-File Validation
-       |
-       v
-Duplicate Detection
-       |
-       v
-Persistent Document Storage
-       |
-       v
-Processing Job Creation
-       |
-       v
-Background Worker
-       |
-       v
-Document Integrity Verification
-       |
-       v
-Native Extraction / OCR
-       |
-       v
-Structured JSON Generation
-       |
-       +----------------------+
-       |                      |
-       v                      v
-   Extracted              Needs Review
-       |
-       v
-Awaiting Document Chunking
-       |
-       v
-Future Search Indexing
-       |
-       v
-Future Policy Publication
+Manager Upload / Replacement
+           |
+    Validate File and Checksum
+           |
+    Store Original / Queue Job
+           |
+   Single Background Pipeline
+           |
+    Native Extraction / OCR
+           |
+     Structured JSON Layout
+           |
+      +----+------------------+
+      |                       |
+   Extracted            Failed / Needs Review
+      |                       |
+      |                 No New Publication
+      v
+   Traceable Passages
+      |
+   Vector and Keyword Indexes
+      |
+   Verify Index Completeness
+      |
+   Atomic Active Version Publication
+      |
+   Public Reader / Source Links
 ```
+
+A replacement retains the previous active version until the new version is verified. A withdrawal immediately blocks reader access, then the worker removes all data belonging to that policy while retaining a withdrawal marker.
 
 ## Document Processing States
 
@@ -307,11 +347,11 @@ Future Policy Publication
 |---|---|
 | `pending` | Document is awaiting further processing or publication |
 | `processing` | Document is currently being processed |
-| `ready` | Document is eligible for publication |
+| `ready` | Document has been indexed and is eligible for current reader access when active |
 | `failed` | Document processing failed |
 | `superseded` | A newer version has replaced this version |
 
-Successfully extracted documents remain pending until the search indexing and publication requirements are completed in Sprint 08.
+Extracted documents remain private until the pipeline verifies both indexes and switches the active pointer. Superseded public evidence returns HTTP 409; withdrawn evidence returns HTTP 410. Failed or review-required versions are not published.
 
 ## Project Structure
 
@@ -327,17 +367,24 @@ Enterprise-Policy-Intelligence/
 │   │   │
 │   │   ├── policies/
 │   │   │   ├── __init__.py
+│   │   │   ├── catalog.py
+│   │   │   ├── edits.py
 │   │   │   ├── database.py
 │   │   │   ├── models.py
+│   │   │   ├── passages.py
+│   │   │   ├── pipeline.py
 │   │   │   ├── readers.py
 │   │   │   ├── results.py
 │   │   │   ├── routes.py
 │   │   │   ├── scan.py
 │   │   │   ├── schemas.py
 │   │   │   ├── service.py
+│   │   │   ├── sources.py
 │   │   │   ├── storage.py
 │   │   │   ├── uploads.py
 │   │   │   ├── validation.py
+│   │   │   ├── vectors.py
+│   │   │   ├── withdraw.py
 │   │   │   └── worker.py
 │   │   │
 │   │   ├── __init__.py
@@ -348,7 +395,15 @@ Enterprise-Policy-Intelligence/
 │   │   ├── setup_manager.py
 │   │   ├── seed_policy.py
 │   │   ├── reset_demo.py
-│   │   └── make_policies.py
+│   │   ├── make_policies.py
+│   │   └── revision_samples.py
+│   │
+│   ├── tests/
+│   │   ├── rig.py
+│   │   ├── sprint07_test.py
+│   │   ├── sprint08_test.py
+│   │   ├── sprint09_test.py
+│   │   └── sprint10_test.py
 │   │
 │   ├── requirements.txt
 │   └── .env.example
@@ -359,7 +414,9 @@ Enterprise-Policy-Intelligence/
 │   │   │   ├── ManagerPanel.tsx
 │   │   │   ├── ManagerPanel.css
 │   │   │   ├── PolicyUpload.tsx
-│   │   │   └── PolicyUpload.css
+│   │   │   ├── PolicyUpload.css
+│   │   │   ├── Published.tsx
+│   │   │   └── Published.css
 │   │   ├── assets/
 │   │   ├── App.tsx
 │   │   ├── App.css
@@ -375,6 +432,8 @@ Enterprise-Policy-Intelligence/
 ├── data/                         # Local persistent data (Git ignored)
 │   ├── policies/                 # Original documents and extracted layouts
 │   ├── demo_pdfs/                # Generated fictional policies
+│   ├── practice/                 # Disposable revision samples
+│   ├── qdrant/                   # Persistent vector index
 │   ├── auth.sqlite3              # Authentication sessions
 │   ├── policy_catalog.sqlite3    # Policy catalog and processing records
 │   └── reader.lock               # Background worker lock
@@ -385,7 +444,7 @@ Enterprise-Policy-Intelligence/
 
 ## Database Architecture
 
-The application currently uses two persistent SQLite databases.
+The application uses two persistent SQLite databases and a local Qdrant vector store.
 
 ### Authentication Database
 
@@ -405,21 +464,23 @@ The application currently uses two persistent SQLite databases.
 | `policy_versions` | Stores individual policy document versions |
 | `processing_jobs` | Stores durable document processing jobs |
 | `readings` | Stores extraction results, block counts and review information |
+| `passages` | Stores traceable version-specific evidence and related passage IDs |
+| `keywords` | SQLite FTS5 virtual table for passage text |
+| `withdrawals` | Persistent removal markers and cleanup completion times |
 
-### Planned Vector Database
+### Local Vector Database
 
-Qdrant is planned for Sprint 08.
+**Directory:** `data/qdrant/`
 
-It will support storage and retrieval of:
+**Collection:** `bge_small_en_v15_384`
 
-- Document passage embeddings
-- Policy identifiers
-- Document version identifiers
-- Passage identifiers
-- Source location metadata
-- Semantic search representations
+- Model: `BAAI/bge-small-en-v1.5`, encoded locally using FastEmbed on CPU
+- Vector size: 384; cosine distance
+- Passage-level policy and version identifiers, attempt and content digest metadata
+- One pipeline worker owns the local vector store at a time
+- Initial model download is cached in `%LOCALAPPDATA%\PolicyRAG\models` (override with `POLICY_MODEL_CACHE`)
 
-SQLite will continue to manage policy identities, processing records and publication status.
+SQLite remains the authoritative source for active versions, publication and withdrawal state. Index creation is implemented; combining semantic and keyword results for question retrieval is planned for Sprint 11.
 
 ## Local Installation
 
@@ -459,7 +520,7 @@ Example backend configuration:
 
 ```env
 APP_NAME="Enterprise Policy Intelligence"
-APP_VERSION=0.6.0
+APP_VERSION=0.10.0
 APP_HOST=127.0.0.1
 APP_PORT=8000
 
@@ -523,6 +584,10 @@ Example frontend environment configuration:
 API_PROXY_TARGET=http://127.0.0.1:8000
 ```
 
+### 6. Embedding Model Setup
+
+No separate Qdrant server or Docker installation is needed for the current Windows development environment. The first embedding operation downloads model weights; subsequent runs reuse the local cache. Policy text is encoded locally.
+
 ## Running the Application
 
 Open three separate PowerShell terminals from the project root.
@@ -540,10 +605,10 @@ Set-Location backend
 ```powershell
 Set-Location backend
 
-.\.venv\Scripts\python.exe -m app.policies.worker --watch
+.\.venv\Scripts\python.exe -B -m app.policies.pipeline --watch
 ```
 
-The background worker continuously checks for queued processing jobs.
+The pipeline continuously handles withdrawal cleanup, eligible extraction jobs, traceable passages, index verification and publication. Do not run the legacy `app.policies.worker` alongside it.
 
 ### Terminal 3 — React Frontend
 
@@ -562,29 +627,25 @@ npm.cmd run dev
 | API Documentation | http://127.0.0.1:8000/docs |
 | Backend Health | http://127.0.0.1:8000/api/health |
 
-## Background Worker Commands
+## Background Pipeline Commands
 
-Run these commands from the backend directory.
-
-### Process Pending Documents Once
+Run from `backend/` with the virtual environment activated. Stop the continuous pipeline before running any separate pipeline command, including `--check`, to avoid competing for the local Qdrant lock.
 
 ```powershell
-.\.venv\Scripts\python.exe -m app.policies.worker
+# Process queued jobs and pending cleanup once
+python -B -m app.policies.pipeline
+
+# Continuously process jobs
+python -B -m app.policies.pipeline --watch
+
+# Retry eligible failed/review jobs
+python -B -m app.policies.pipeline --retry
+
+# Verify active versions, vector and keyword indexes, and cleanup backlog
+python -B -m app.policies.pipeline --check
 ```
 
-### Continuously Process Documents
-
-```powershell
-.\.venv\Scripts\python.exe -m app.policies.worker --watch
-```
-
-### Retry Failed Documents and Review Cases
-
-Stop the continuous worker before running this command.
-
-```powershell
-.\.venv\Scripts\python.exe -m app.policies.worker --retry
-```
+`--check` verifies the catalog; it does not run withdrawal cleanup. The older extraction-only worker is retained as a module used by the pipeline, not a second running process.
 
 ## API Endpoints
 
@@ -614,16 +675,28 @@ Stop the continuous worker before running this command.
 | GET | `/api/management/policies/jobs/{job_id}` | Retrieve processing job status |
 | GET | `/api/management/extractions` | Retrieve extraction summaries |
 | GET | `/api/management/extractions/{version_id}` | Retrieve extracted document layout |
+| POST | `/api/management/library/{pid}/details` | Edit policy metadata |
+| POST | `/api/management/library/{pid}/replace` | Queue a replacement document |
+| POST | `/api/management/library/{pid}/withdraw` | Withdraw policy and queue cleanup |
+| GET | `/api/management/library/withdrawing` | List pending withdrawals |
+| GET | `/api/management/evidence/{pid}/{vid}` | Preview version passages |
+| GET | `/api/management/evidence/{pid}/{vid}/{key}` | Preview individual passage |
+| GET | `/api/management/evidence/{pid}/{vid}/original` | Open original document privately |
 
 ### Reader Access
 
 | Method | Endpoint | Description |
 |---|---|---|
 | GET | `/api/policies` | Retrieve published and active policies |
+| GET | `/api/sources/{pid}/{vid}` | Read current version passages |
+| GET | `/api/sources/{pid}/{vid}/{key}` | Read individual passage evidence |
+| GET | `/api/sources/{pid}/{vid}/original` | Open the current original document |
+
+Management requests require the existing manager session. State-changing management requests use request-origin verification. Replacement requests supply `file` and `expected`; withdrawal requests supply `confirm` (the exact policy UUID) and `expected` (the active version UUID or null). Public evidence returns 404 for unavailable unpublished versions, 409 for superseded versions and 410 for withdrawn policies.
 
 ## Demo Policy Library
 
-The development environment includes six fictional policies for testing document processing, extraction and future retrieval functionality.
+The development acceptance baseline uses six fictional policies for extraction, indexing, publication and source verification.
 
 | Policy ID | Policy Name | Document Type |
 |---|---|---|
@@ -654,19 +727,39 @@ Upload each document through the authenticated management interface using its co
 
 ### Verify Demo Policies
 
-After all six documents have been uploaded and processed:
+After the six demo documents have been uploaded and published by the new pipeline, stop the watch worker and run the following from `backend/`:
 
 ```powershell
-.\.venv\Scripts\python.exe -m scripts.make_policies --verify
+python -B -m app.policies.pipeline --check
 ```
 
-Expected result:
+Expected baseline:
+
+| Policy | Passages |
+|---|---:|
+| Annual Leave | 6 |
+| Expense Claims | 6 |
+| Remote Work | 6 |
+| Learning Budget | 6 |
+| Business Travel | 7 |
+| Records Retention | 1 |
+| **Total** | **32** |
 
 ```text
-DEMO PASSED: 6 extracted, 0 public
+CHECK: 6 active / 6 policies, 32 passages, 0 cleanup pending
 ```
 
-The public library remains empty until document indexing and publication are implemented.
+The earlier `scripts.make_policies --verify` check targets the pre-publication Sprint 06 baseline and is not the current publication check.
+
+### Disposable Lifecycle Exercise
+
+Generate two fictional revision PDFs from `backend/`:
+
+```powershell
+python -B -m scripts.revision_samples
+```
+
+The files `data/practice/practice-30.pdf` and `data/practice/practice-45.pdf` are separate local samples. Upload the first as Practice Filing, edit its title, replace it with the second and withdraw only that disposable policy. Verify that the prior version returns HTTP 409 after replacement and both versions return HTTP 410 after withdrawal. The six baseline policies should remain unchanged. Downloaded copies cannot be recalled.
 
 ## Testing and Quality Assurance
 
@@ -696,7 +789,41 @@ The following functionality is covered by the development acceptance tests.
 | Frontend upload workflow | ✅ Completed |
 | Demo policy verification | ✅ Completed |
 
-Sprint-specific development test scripts are archived during the cleanup phase. The demo verification utility remains available for validating the current policy library.
+Earlier Sprint 01–06 development tests were archived during the earlier cleanup phase. The Sprint 07–10 test scripts and shared `rig.py` are retained for repeatable regression checks. The following new test coverage is included:
+
+| Testing Area | Acceptance coverage |
+|---|---|
+| Deterministic traceable passages, related exceptions and table evidence | Sprint 07 |
+| Private and public source authorization | Sprint 07 |
+| Vector and keyword indexing, partial-index rejection and publication | Sprint 08 |
+| Metadata edits, failed replacement recovery and superseded links | Sprint 09 |
+| Exact withdrawal confirmation, late publication prevention and HTTP 410 | Sprint 10 |
+| Interrupted cleanup recovery, filesystem and vector removal, foreign keys | Sprint 10 |
+| Public reader and manager lifecycle | Browser walkthrough |
+
+Stop the API and all workers before running the isolated scripts in separate Python processes. From `backend/` with the virtual environment activated:
+
+```powershell
+python -B tests\sprint07_test.py
+python -B tests\sprint08_test.py
+python -B tests\sprint09_test.py
+python -B tests\sprint10_test.py
+python -B -m app.policies.pipeline --check
+```
+
+Expected acceptance output:
+
+```text
+SPRINT 07 PASSED
+SPRINT 08 PASSED
+SPRINT 09 PASSED
+SPRINT 10 PASSED
+CHECK: 6 active / 6 policies, 32 passages, 0 cleanup pending
+```
+
+The Sprint 09 intentional failed replacement is expected. Sprint 10 simulates a cleanup interruption and verifies recovery. The four scripts use temporary catalogs; their policy counts differ from the real six-policy baseline.
+
+From `frontend/`, validate the interface with `npm.cmd run lint` and `npm.cmd run build`. Use the browser lifecycle exercise to verify upload, edit, replace, cancel withdrawal, withdraw, source responses and sign-out.
 
 ## Development Roadmap
 
@@ -708,11 +835,11 @@ Sprint-specific development test scripts are archived during the cleanup phase. 
 | 04 | Upload policies | 20% | ✅ Completed |
 | 05 | Read PDF and Word files | 25% | ✅ Completed |
 | 06 | Read scanned policies | 30% | ✅ Completed |
-| 07 | Create traceable passages | 35% | 🔜 Next |
-| 08 | Build the search index | 40% | ⏳ Pending |
-| 09 | Edit and replace policies | 45% | ⏳ Pending |
-| 10 | Delete policies | 50% | ⏳ Pending |
-| 11 | Retrieve relevant evidence | 55% | ⏳ Pending |
+| 07 | Create traceable passages | 35% | ✅ Completed |
+| 08 | Build the search index | 40% | ✅ Completed |
+| 09 | Edit and replace policies | 45% | ✅ Completed |
+| 10 | Delete policies | 50% | ✅ Completed |
+| 11 | Retrieve relevant evidence | 55% | 🔜 Next |
 | 12 | Make the answering model swappable | 60% | ⏳ Pending |
 | 13 | Generate policy-only answers | 65% | ⏳ Pending |
 | 14 | Verify claims and citations | 70% | ⏳ Pending |
@@ -725,56 +852,31 @@ Sprint-specific development test scripts are archived during the cleanup phase. 
 
 ## Next Development Phase
 
-### Sprint 07 — Create Traceable Passages
+### Sprint 11 — Retrieve Relevant Evidence
 
-The next development phase will transform extracted document layouts into structured, searchable passages.
-
-Planned functionality includes:
-
-- Document chunking
-- Configurable passage size
-- Passage overlap handling
-- Unique passage identifiers
-- Policy and version associations
-- Heading hierarchy preservation
-- PDF page reference preservation
-- Word paragraph reference preservation
-- Table header and row associations
-- Rule and exception linking
-- Persistent passage storage
-- Passage integrity verification
-- Automated chunking tests
-
-These passages will provide the foundation for embedding generation and Qdrant vector database integration in Sprint 08.
+The next phase will turn the existing local semantic and keyword indexes into a question-driven evidence retrieval system. Planned work includes querying both indexes, restricting retrieval to currently published active versions, merging and ranking relevant evidence, and returning source-linked passages for later answer generation. Retrieval ranking and question answering are not yet implemented.
 
 ## Current Limitations
 
-The following capabilities are scheduled for upcoming development sprints.
-
-- Searchable document chunking
-- Vector database integration
-- Semantic embedding generation
-- Hybrid document retrieval
-- Policy replacement and deletion
-- Local LLM integration
-- AI-powered question answering
-- Automated citation verification
-- Policy conflict detection
-- Complete management dashboard
-- Production deployment
-- Backup and disaster recovery
+- Hybrid query retrieval, ranking and evidence selection are not yet implemented.
+- Local answering model integration, policy-only answer generation, claim and citation verification, and conflict detection remain planned.
+- The current reader and manager interfaces are interim development interfaces; the full question page and management dashboard are later milestones.
+- Complex document layouts and uncertain OCR results can require review.
+- The current local development pipeline uses Windows-specific locking and path checks; deployment portability and containerization are later milestones.
+- Withdrawal blocks new server requests but cannot recall already downloaded copies.
+- Production deployment, backup and disaster recovery verification remain planned.
 
 ## Project Status
 
-**Version:** 0.6.0
+**Version:** 0.10.0
 
-**Completed Sprints:** 6 / 20
+**Completed Sprints:** 10 / 20
 
-**Overall Completion:** 30%
+**Overall Completion:** 50%
 
-**Remaining Sprints:** 14
+**Remaining Sprints:** 10
 
-**Next Milestone:** Sprint 07 — Create Traceable Passages
+**Next Milestone:** Sprint 11 — Retrieve Relevant Evidence
 
 ---
 
