@@ -1,232 +1,120 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
-
 import "./PolicyUpload.css";
 
+const library = "/api/management/extractions";
+const uploads = "/api/management/policies";
 
-// Processing job returned by the backend.
-interface ProcessingJob {
-  id: string;
-  policy_id: string;
+type Entry = {
   version_id: string;
-
+  job_id: string;
+  title: string;
+  filename: string;
   state: string;
-  version_state: string;
+  blocks: number;
+  issues: string[];
+};
 
-  attempts: number;
-  error_message: string | null;
+type Props = { onSessionExpired: () => void };
 
-  created_at: number;
-  updated_at: number;
-}
+export default function PolicyUpload({ onSessionExpired }: Props) {
+  const [items, setItems] = useState<Entry[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  const [preview, setPreview] = useState({ id: "", text: "" });
 
+  async function request(url: string, options: RequestInit = {}) {
+    const response = await fetch(url, {
+      cache: "no-store",
+      credentials: "same-origin",
+      ...options,
+    });
 
-// Successful policy upload response.
-interface UploadResponse {
-  message: string;
-  duplicate: boolean;
-  job: ProcessingJob;
-}
+    if (response.status === 401) {
+      onSessionExpired();
+      throw new Error("Session expired.");
+    }
 
-
-interface PolicyUploadProps {
-  onSessionExpired: () => void;
-}
-
-
-// Extract an error message from the backend.
-async function getErrorMessage(
-  response: Response
-): Promise<string> {
-  try {
     const data = await response.json();
 
-    if (typeof data.detail === "string") {
-      return data.detail;
+    if (!response.ok) {
+      throw new Error(data.detail || "Request failed.");
     }
-  } catch {
-    // Fall back to the HTTP status code.
+
+    return data;
   }
 
-  return `Request failed (${response.status}).`;
-}
+  async function run(action: () => Promise<void>) {
+    setError("");
+    setNotice("");
+    setBusy(true);
 
+    try {
+      await action();
+    } catch (problem) {
+      setError(
+        problem instanceof Error ? problem.message : "Try again."
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
 
-function PolicyUpload({
-  onSessionExpired,
-}: PolicyUploadProps) {
+  async function refresh() {
+    const rows: Entry[] = await request(library);
 
-  // Policy metadata and selected document.
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [file, setFile] = useState<File | null>(null);
+    setItems(rows);
+    setLoaded(true);
+    setPreview({ id: "", text: "" });
+  }
 
-  // Upload and job-tracking state.
-  const [busy, setBusy] = useState(false);
-  const [job, setJob] = useState<ProcessingJob | null>(null);
-  const [duplicate, setDuplicate] = useState(false);
-
-  // User feedback.
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
-
-
-  // Submit a new policy document.
-  async function handleUpload(
-    event: FormEvent<HTMLFormElement>
-  ) {
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    setError("");
-    setMessage("");
+    const form = event.currentTarget;
+    const body = new FormData(form);
 
-    if (!title.trim()) {
-      setError("Please enter a policy title.");
-      return;
-    }
+    void run(async () => {
+      const response = await request(uploads, {
+        method: "POST",
+        body,
+        headers: { "X-Policy-Request": "1" },
+      });
 
-    if (!file) {
-      setError("Please select a policy document.");
-      return;
-    }
+      setNotice(response.message + " Job " + response.job.id);
+      form.reset();
 
-    setBusy(true);
-    setJob(null);
-    setDuplicate(false);
-
-    try {
-      // Build the multipart upload request.
-      const formData = new FormData();
-
-      formData.append("title", title.trim());
-      formData.append("description", description.trim());
-      formData.append("file", file);
-
-      const response = await fetch(
-        "/api/management/policies",
-        {
-          method: "POST",
-
-          headers: {
-            "X-Policy-Request": "1",
-          },
-
-          credentials: "same-origin",
-          cache: "no-store",
-          body: formData,
-        }
-      );
-
-      if (response.status === 401) {
-        onSessionExpired();
-        return;
-      }
-
-      if (!response.ok) {
-        throw new Error(await getErrorMessage(response));
-      }
-
-      const data: UploadResponse = await response.json();
-
-      setJob(data.job);
-      setDuplicate(data.duplicate);
-      setMessage(data.message);
-
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Policy upload failed."
-      );
-
-    } finally {
-      setBusy(false);
-    }
+      await refresh();
+    });
   }
 
+  function inspect(id: string) {
+    void run(async () => {
+      const data = await request(library + "/" + id);
 
-  // Retrieve the current processing job status.
-  async function refreshJobStatus() {
-    if (!job) {
-      return;
-    }
-
-    setBusy(true);
-    setError("");
-
-    try {
-      const response = await fetch(
-        `/api/management/policies/jobs/${job.id}`,
-        {
-          credentials: "same-origin",
-          cache: "no-store",
-        }
-      );
-
-      if (response.status === 401) {
-        onSessionExpired();
-        return;
-      }
-
-      if (!response.ok) {
-        throw new Error(await getErrorMessage(response));
-      }
-
-      const data: ProcessingJob = await response.json();
-
-      setJob(data);
-
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Unable to retrieve processing job."
-      );
-
-    } finally {
-      setBusy(false);
-    }
+      setPreview({
+        id,
+        text: JSON.stringify(data, null, 2),
+      });
+    });
   }
-
 
   return (
-    <section className="policy-upload">
+    <section className="intake" aria-busy={busy}>
+      <h3>Upload a policy</h3>
 
-      <div className="policy-upload-heading">
-        <span className="policy-upload-label">
-          DOCUMENT INTAKE
-        </span>
-
-        <h3>Upload Policy</h3>
-
-        <p>
-          Submit a policy document for processing.
-        </p>
-      </div>
-
-
-      <form
-        className="manager-form policy-upload-form"
-        onSubmit={handleUpload}
-      >
-
-        <label htmlFor="policy-title">
-          Policy Title
-        </label>
+      <form onSubmit={submit} className="manager-form">
+        <label htmlFor="policy-title">Policy title</label>
 
         <input
           id="policy-title"
-          type="text"
-          placeholder="Employee Leave Policy"
+          name="title"
           maxLength={255}
-          value={title}
-          onChange={(event) =>
-            setTitle(event.target.value)
-          }
-          disabled={busy}
           required
+          disabled={busy}
         />
-
 
         <label htmlFor="policy-description">
           Description (optional)
@@ -234,135 +122,101 @@ function PolicyUpload({
 
         <textarea
           id="policy-description"
-          placeholder="Enter a brief policy description"
-          rows={3}
+          name="description"
+          rows={2}
           maxLength={5000}
-          value={description}
-          onChange={(event) =>
-            setDescription(event.target.value)
-          }
           disabled={busy}
         />
 
-
         <label htmlFor="policy-file">
-          Policy Document
+          PDF, Word, PNG or JPEG
         </label>
 
         <input
-          id="policy-file"
           type="file"
-          accept=".pdf,.docx,.png,.jpg,.jpeg"
-          onChange={(event) =>
-            setFile(event.target.files?.[0] ?? null)
-          }
-          disabled={busy}
+          id="policy-file"
+          name="file"
           required
+          accept=".pdf,.docx,.jpg,.jpeg,.png"
+          disabled={busy}
         />
 
-        <p className="policy-file-hint">
-          Supported formats: PDF, DOCX, PNG and JPEG.
-        </p>
-
-        {file && (
-          <div className="policy-selected-file">
-            <strong>{file.name}</strong>
-
-            <span>
-              {(file.size / 1024).toFixed(2)} KB
-            </span>
-          </div>
-        )}
-
         <button
-          type="submit"
           className="manager-button"
+          type="submit"
           disabled={busy}
         >
-          {busy ? "Please wait..." : "Upload Policy"}
+          Upload policy
         </button>
-
       </form>
 
+      {notice && (
+        <p className="manager-success" role="status">
+          {notice}
+        </p>
+      )}
 
       {error && (
-        <div className="manager-error" role="alert">
+        <p className="manager-error" role="alert">
           {error}
-        </div>
+        </p>
       )}
 
-      {message && (
-        <div
-          className={
-            duplicate
-              ? "policy-duplicate"
-              : "manager-success"
-          }
-          role="status"
+      <div className="library-heading">
+        <h3>Uploads {loaded && "(" + items.length + ")"}</h3>
+
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void run(refresh)}
         >
-          {message}
-        </div>
-      )}
+          Refresh library
+        </button>
+      </div>
 
+      {!loaded && <p>Refresh to load earlier uploads.</p>}
 
-      {job && (
-        <div className="policy-job-card">
+      {loaded && !items.length && <p>No uploads yet.</p>}
 
-          <div className="policy-job-heading">
-            <strong>Processing Job</strong>
+      {items.map(item => (
+        <article key={item.version_id}>
+          <strong>{item.title}</strong>
 
-            <span
-              className={`policy-job-status ${job.state}`}
+          <p>{item.filename}</p>
+
+          <p>
+            <b data-state={item.state}>{item.state}</b>
+            {" / "}{item.blocks} blocks
+          </p>
+
+          <details>
+            <summary>Identifiers</summary>
+
+            <p>Version {item.version_id}</p>
+            <p>Job {item.job_id}</p>
+          </details>
+
+          {item.issues.map((issue, index) => (
+            <p key={index} className="manager-error">
+              {issue}
+            </p>
+          ))}
+
+          {["extracted", "review"].includes(item.state) && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => inspect(item.version_id)}
             >
-              {job.state.toUpperCase()}
-            </span>
-          </div>
-
-          <div className="policy-job-field">
-            <span>Job ID</span>
-            <code>{job.id}</code>
-          </div>
-
-          <div className="policy-job-field">
-            <span>Policy ID</span>
-            <code>{job.policy_id}</code>
-          </div>
-
-          <div className="policy-job-field">
-            <span>Version ID</span>
-            <code>{job.version_id}</code>
-          </div>
-
-          <div className="policy-job-field">
-            <span>Document state</span>
-            <strong>{job.version_state.toUpperCase()}</strong>
-          </div>
-
-          <div className="policy-job-field">
-            <span>Processing attempts</span>
-            <strong>{job.attempts}</strong>
-          </div>
-
-          {job.error_message && (
-            <div className="manager-error">
-              {job.error_message}
-            </div>
+              View evidence
+            </button>
           )}
 
-          <button
-            type="button"
-            className="policy-refresh-button"
-            onClick={refreshJobStatus}
-            disabled={busy}
-          >
-            Refresh Job Status
-          </button>
-
-        </div>
-      )}
-
+          {preview.id === item.version_id && (
+            <pre tabIndex={0}>{preview.text}</pre>
+          )}
+        </article>
+      ))}
     </section>
   );
 }
-
-export default PolicyUpload;

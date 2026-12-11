@@ -1,98 +1,67 @@
 import { useEffect, useState } from "react";
-
 import ManagerPanel from "./components/ManagerPanel";
-
 import "./App.css";
 
+type Health = { status: string; version?: string };
 
-// Define the possible backend connection states.
-type BackendStatus = "checking" | "healthy" | "unavailable";
-
-
-function App() {
-  const [status, setStatus] =
-    useState<BackendStatus>("checking");
+export default function App() {
+  const [health, setHealth] = useState<Health>({
+    status: "checking"
+  });
 
   useEffect(() => {
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
 
-    // Monitor FastAPI backend availability.
-    async function checkBackend() {
+    async function check() {
       try {
-        // API requests now use the Vite development proxy.
         const response = await fetch("/api/health", {
-          signal: AbortSignal.timeout(3000),
           cache: "no-store",
+          signal: AbortSignal.timeout(3000),
         });
 
-        if (!response.ok) {
-          throw new Error("Backend unavailable");
-        }
+        if (!response.ok) throw new Error();
 
         const data = await response.json();
 
-        if (active) {
-          setStatus(
-            data.status === "healthy"
-              ? "healthy"
-              : "unavailable"
-          );
-        }
+        if (data.status !== "healthy") throw new Error();
+
+        if (active) setHealth(data);
       } catch {
-        if (active) {
-          setStatus("unavailable");
-        }
+        if (active) setHealth({ status: "unavailable" });
       } finally {
-        if (active) {
-          timer = setTimeout(checkBackend, 3000);
-        }
+        if (active) timer = setTimeout(check, 3000);
       }
     }
 
-    checkBackend();
+    void check();
 
-    // Clean up when the component is unmounted.
     return () => {
       active = false;
       clearTimeout(timer);
     };
   }, []);
 
-
   return (
     <main className="container">
-
-      <span className="label">
-        ENTERPRISE AI SYSTEM
-      </span>
+      <span className="label">ENTERPRISE AI SYSTEM</span>
 
       <h1>Enterprise Policy Intelligence</h1>
 
       <p className="description">
-        AI-powered policy management and
-        retrieval-augmented generation.
+        Manage policies and review extracted text.
       </p>
 
-      <div className="status-card">
-        <span className={`status-indicator ${status}`} />
-
-        <span>Backend Status:</span>
-
-        <strong className={status}>
-          {status.toUpperCase()}
+      <div className="status-card" role="status">
+        <span className={"status-indicator " + health.status} />
+        <span>Backend</span>
+        <strong className={health.status}>
+          {health.status.toUpperCase()}
         </strong>
+        {health.version && <span>v{health.version}</span>}
       </div>
 
-      {/* Manager authentication interface */}
       <ManagerPanel />
-
-      <p className="version">
-        Development Version 0.4.0
-      </p>
-
     </main>
   );
 }
-
-export default App;
