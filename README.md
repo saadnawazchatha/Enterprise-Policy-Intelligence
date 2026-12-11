@@ -1,5 +1,3 @@
-git commit -m "feat: complete Sprint 06 - scanned policy extraction and OCR" -m "Implemented Tesseract OCR for scanned PDF pages, PNG and JPEG documents, mixed PDF extraction, confidence-based review flagging, blank page detection, and processing failure recovery. Successfully passed all 47 Sprint 05 regression and Sprint 06 acceptance checks."
-
 # Enterprise Policy Intelligence
 
 A self-hosted, AI-powered enterprise policy intelligence system leveraging Retrieval-Augmented Generation (RAG) to deliver evidence-grounded answers with verified source citations.
