@@ -2,26 +2,29 @@
 
 A self-hosted, AI-powered enterprise policy intelligence system being developed using Retrieval-Augmented Generation (RAG) to deliver evidence-grounded answers with verified source citations.
 
-The system is designed to help organizations manage internal policies, extract document contents, retrieve relevant information, and generate accurate answers using locally hosted AI models. The current milestone provides the document ingestion, traceable evidence, local indexing, publication, revision and withdrawal foundation. Question-based retrieval and answer generation are upcoming capabilities.
+The system is designed to help organizations manage internal policies, extract document contents, retrieve relevant information, and generate accurate answers using locally hosted AI models. The current milestone provides document ingestion, traceable evidence, local indexing, publication, revision, withdrawal and question-driven hybrid evidence retrieval. A configurable local answering-model adapter has been implemented and its mocked contract tests are available. Live model setup and inference verification are the remaining Sprint 12 acceptance steps; end-to-end policy-only answer generation is scheduled for Sprint 13.
 
 ## Development Progress
 
 | Metric | Status |
 |---|---|
-| Current Version | 0.10.0 |
-| Last Completed Sprint | 10 — Delete Policies |
-| Next Sprint | 11 — Retrieve Relevant Evidence |
+| Current Version | 0.12.0 |
+| Last Completed Sprint | 11 — Retrieve Relevant Evidence |
+| Current Sprint | 12 — Make the Answering Model Swappable |
+| Current Checkpoint | Step 2D — Model adapter acceptance testing |
+| Next Step | 2E — Local LLM setup and live model probe |
 | Total Sprints | 20 |
-| Completed Sprints | 10 |
-| Remaining Sprints | 10 |
-| Overall Progress | 50% |
+| Completed Sprints | 11 |
+| Remaining Sprints | 9 (including Sprint 12 in progress) |
+| Overall Progress | 55% |
+| Sprint 12 Target | 60% |
 | Development Status | Under Active Development |
 
 **Overall Progress**
 
-`██████████░░░░░░░░░░` **50%**
+`███████████░░░░░░░░░` **55%**
 
-The project follows a structured 20-sprint development roadmap, with each sprint representing 5% of the planned project scope.
+The project follows a structured 20-sprint development roadmap, with each sprint representing 5% of the planned project scope. Progress is counted by completed sprints, not by the configured application version. This checkpoint assumes the Sprint 11 acceptance and regression tests passed locally; Sprint 12 remains in progress until the live model probe passes.
 
 ## Project Objectives
 
@@ -56,8 +59,10 @@ The project follows a structured 20-sprint development roadmap, with each sprint
 | Vector Database | Local Qdrant (qdrant-client 1.20.0) | ✅ Implemented |
 | Embeddings | FastEmbed 0.9.1, BAAI/bge-small-en-v1.5 (384 dimensions, CPU) | ✅ Implemented |
 | Keyword Index | SQLite FTS5 / BM25 | ✅ Implemented |
-| Hybrid Evidence Retrieval | Semantic and keyword result ranking | ⏳ Planned |
-| LLM Inference | llama.cpp | ⏳ Planned |
+| Hybrid Evidence Retrieval | BM25 + cosine similarity + Reciprocal Rank Fusion (RRF) | ✅ Implemented |
+| Index Access Coordination | Python thread lock + Windows reader.lock | ✅ Implemented |
+| Answering Model Adapter | HTTPX, Pydantic, configurable local chat contract | ✅ Implemented |
+| LLM Inference | llama.cpp / compatible local server; planned SmolLM3-3B | 🔄 Live setup and verification pending |
 | Deployment | Docker | ⏳ Planned |
 
 ## System Architecture
@@ -95,11 +100,15 @@ The project follows a structured 20-sprint development roadmap, with each sprint
                                 |
                     Current Policies / Evidence
                                 |
-                 Hybrid Evidence Retrieval (Planned)
+                  Hybrid Evidence Retrieval (RRF)
+                    POST /api/retrieve (Implemented)
                                 |
-                   Local LLM Answering (Planned)
+                  Configurable Local Model Adapter
+                    (Implemented; live probe pending)
                                 |
-                   Claim / Citation Verification (Planned)
+                    Policy-Only Answering (Planned)
+                                |
+                    Claim / Citation Verification (Planned)
 ```
 
 Metadata changes preserve policy identity. Replacement documents are processed as separate versions, and withdrawals block new reader requests immediately while the single pipeline worker completes cleanup.
@@ -272,6 +281,43 @@ Metadata changes preserve policy identity. Replacement documents are processed a
 
 **Status:** ✅ Completed
 
+### Sprint 11 — Retrieve Relevant Evidence
+
+- Public question-driven evidence retrieval through `POST /api/retrieve`
+- Hybrid retrieval using SQLite FTS5/BM25 and Qdrant cosine similarity
+- Reciprocal rank fusion (RRF) with rank constant 60
+- Safe keyword query construction, stop-word filtering and bounded search terms
+- Up to 24 candidates per search method, six primary passages and 14 total passages including related evidence
+- Initial semantic similarity threshold of 0.55, subject to evaluation on reference questions
+- Linked rule, exception and passage-fragment expansion within the same document version
+- Current ready-version filtering; pending, superseded and withdrawn evidence excluded
+- Vector payload, extraction-attempt and passage SHA-256 digest validation against SQLite
+- Catalog snapshot and evidence revalidation before returning results
+- Shared thread/process locking for local Qdrant; worker releases the store between cycles
+- HTTP 409 on concurrent library changes, HTTP 503 on busy or unavailable search, HTTP 422 for invalid questions
+- Isolated acceptance tests for exact search, paraphrases, related passages, safe queries and policy lifecycle filtering
+
+**Status:** ✅ Completed (subject to local acceptance results)
+
+### Sprint 12 — Make the Answering Model Swappable
+
+- Standard `AnswerModel` protocol with `draft(question, excerpts)`
+- Configurable local HTTP chat adapter using an OpenAI-compatible `/v1/chat/completions` contract
+- Separate answering-model and embedding-model configurations; changing the answering model does not require reindexing
+- Environment-controlled endpoint, model identifier, context budget, output limit and HTTP timeout
+- Strict Pydantic `Draft` and `Claim` schemas; at most five claims per draft
+- Supported statuses: `answer`, `no_answer`, `clarify` and `conflict`
+- Exact excerpt quotation and temporary evidence-reference contract; backend citation resolution follows in later sprints
+- Conservative serialized-byte context budget with reserved completion/framing space; actual token limits are enforced by the model server
+- Literal loopback HTTP only, with redirects and environment proxies disabled
+- Fail-closed handling of invalid JSON, malformed/truncated replies and HTTP failures
+- Mocked two-model configuration tests and unchanged vector-manifest checks
+- Standalone live model probe for covered and uncovered fictional questions
+
+**Status:** 🔄 Adapter and tests implemented; live local model setup and acceptance pending (Step 2E)
+
+The Step 2D test uses mocked HTTP responses, not two real LLMs. The adapter is not yet connected to a public answer-generation endpoint. Full two-real-model comparison is scheduled for Sprint 18.
+
 ## Supported Document Formats
 
 | Format | Upload | Extraction | OCR |
@@ -322,6 +368,66 @@ Manager Upload / Replacement
 
 A replacement retains the previous active version until the new version is verified. A withdrawal immediately blocks reader access, then the worker removes all data belonging to that policy while retaining a withdrawal marker.
 
+## Hybrid Evidence Retrieval Workflow
+
+```text
+Reader Question (1–400 characters)
+              |
+      Validate / Normalize
+              |
+   Acquire Shared Index Lock
+              |
+   Read Current Published Versions
+              |
+     +--------+---------+
+     |                  |
+ SQLite FTS5/BM25   BGE Query Embedding
+ Keyword Ranking    Qdrant Cosine Ranking
+     |                  |
+     +--------+---------+
+              |
+     Reciprocal Rank Fusion
+              |
+    Select Primary Passages
+    Expand Related Evidence
+              |
+    Revalidate Catalog / Sources
+              |
+    Release Local Qdrant Lock
+              |
+     Evidence JSON + Source Links
+```
+
+| Retrieval setting | Initial value |
+|---|---:|
+| Candidate pool per ranking | 24 |
+| Maximum primary passages | 6 |
+| Maximum total passages | 14 |
+| Semantic similarity threshold | 0.55 |
+| RRF rank constant | 60 |
+| Maximum unique search terms | 24 |
+| Default lock acquisition timeout (seconds) | 20 |
+
+The semantic and keyword rankings are combined by rank rather than comparing their raw scores. Retrieval validates vector metadata and returns text from the authoritative SQLite catalog. Revalidation helps detect changes during a request; it does not guarantee that the library cannot change after the response. Retrieval relevance and exact quotations alone do not establish factual answer correctness.
+
+## Local Answering Model Contract
+
+The answering model is separate from BGE-small-en-v1.5. `app/qa/model.py` defines a configurable adapter and a strict draft format, for example:
+
+```json
+{
+  "status": "answer",
+  "claims": [
+    {
+      "ref": "E1",
+      "quote": "Submit test forms within 42 calendar days."
+    }
+  ]
+}
+```
+
+The example uses fictional probe text. References such as `E1` are request-local labels, not permanent citation identifiers. The model is instructed to copy complete excerpts and abstain when unsupported. The adapter checks response structure, not whether a claim answers the question or matches a stored passage; independent claim and citation checks are subsequent milestones. No external model service is used.
+
 ## Document Processing States
 
 ### Processing Job States
@@ -367,6 +473,7 @@ Enterprise-Policy-Intelligence/
 │   │   │
 │   │   ├── policies/
 │   │   │   ├── __init__.py
+│   │   │   ├── access.py
 │   │   │   ├── catalog.py
 │   │   │   ├── edits.py
 │   │   │   ├── database.py
@@ -387,6 +494,12 @@ Enterprise-Policy-Intelligence/
 │   │   │   ├── withdraw.py
 │   │   │   └── worker.py
 │   │   │
+│   │   ├── qa/
+│   │   │   ├── __init__.py
+│   │   │   ├── retrieval.py
+│   │   │   ├── routes.py
+│   │   │   └── model.py
+│   │   │
 │   │   ├── __init__.py
 │   │   ├── config.py
 │   │   └── main.py
@@ -396,14 +509,17 @@ Enterprise-Policy-Intelligence/
 │   │   ├── seed_policy.py
 │   │   ├── reset_demo.py
 │   │   ├── make_policies.py
-│   │   └── revision_samples.py
+│   │   ├── revision_samples.py
+│   │   └── model_probe.py
 │   │
 │   ├── tests/
 │   │   ├── rig.py
 │   │   ├── sprint07_test.py
 │   │   ├── sprint08_test.py
 │   │   ├── sprint09_test.py
-│   │   └── sprint10_test.py
+│   │   ├── sprint10_test.py
+│   │   ├── sprint11_test.py
+│   │   └── sprint12_test.py
 │   │
 │   ├── requirements.txt
 │   └── .env.example
@@ -436,7 +552,7 @@ Enterprise-Policy-Intelligence/
 │   ├── qdrant/                   # Persistent vector index
 │   ├── auth.sqlite3              # Authentication sessions
 │   ├── policy_catalog.sqlite3    # Policy catalog and processing records
-│   └── reader.lock               # Background worker lock
+│   └── reader.lock               # Shared API/worker index lock
 │
 ├── .gitignore
 └── README.md
@@ -477,10 +593,10 @@ The application uses two persistent SQLite databases and a local Qdrant vector s
 - Model: `BAAI/bge-small-en-v1.5`, encoded locally using FastEmbed on CPU
 - Vector size: 384; cosine distance
 - Passage-level policy and version identifiers, attempt and content digest metadata
-- One pipeline worker owns the local vector store at a time
+- API retrieval and the single pipeline worker share coordinated, exclusive access to the local vector store; the client closes between worker cycles
 - Initial model download is cached in `%LOCALAPPDATA%\PolicyRAG\models` (override with `POLICY_MODEL_CACHE`)
 
-SQLite remains the authoritative source for active versions, publication and withdrawal state. Index creation is implemented; combining semantic and keyword results for question retrieval is planned for Sprint 11.
+SQLite remains the authoritative source for active versions, publication and withdrawal state. Both indexes are queried by the hybrid retrieval engine. Vector hits are matched to active catalog passages and validated before inclusion.
 
 ## Local Installation
 
@@ -520,7 +636,7 @@ Example backend configuration:
 
 ```env
 APP_NAME="Enterprise Policy Intelligence"
-APP_VERSION=0.10.0
+APP_VERSION=0.12.0
 APP_HOST=127.0.0.1
 APP_PORT=8000
 
@@ -538,9 +654,16 @@ SESSION_COOKIE_SECURE=false
 MAX_UPLOAD_MB=20
 
 TESSERACT_CMD=C:\Program Files\Tesseract-OCR\tesseract.exe
+
+# Local Answering Model
+LLM_ENDPOINT=http://127.0.0.1:8080/v1/chat/completions
+LLM_MODEL=policy-local
+LLM_CONTEXT_TOKENS=8192
+LLM_MAX_TOKENS=1024
+LLM_TIMEOUT_SECONDS=180
 ```
 
-Keep the actual `.env` file excluded from version control.
+Keep the actual `.env` file excluded from version control. The LLM endpoint must be a literal loopback HTTP address (`127.0.0.1` or `::1`) with the expected chat completions path. The configured model name must match the local server alias. These values prepare the adapter; they do not install or start a model server.
 
 ### 3. Manager Account Setup
 
@@ -588,6 +711,10 @@ API_PROXY_TARGET=http://127.0.0.1:8000
 
 No separate Qdrant server or Docker installation is needed for the current Windows development environment. The first embedding operation downloads model weights; subsequent runs reuse the local cache. Policy text is encoded locally.
 
+### 7. Answering Model Setup (Pending — Sprint 12 Step 2E)
+
+The next step is to install a local llama.cpp server and the planned SmolLM3-3B GGUF model, start the server on loopback with the configured alias and context window, then run the live probe. Follow the implementation guide for the exact setup commands. No answering-model weights or binaries are required for the isolated adapter test or for evidence retrieval. Keep downloaded model binaries and weights outside Git.
+
 ## Running the Application
 
 Open three separate PowerShell terminals from the project root.
@@ -608,7 +735,7 @@ Set-Location backend
 .\.venv\Scripts\python.exe -B -m app.policies.pipeline --watch
 ```
 
-The pipeline continuously handles withdrawal cleanup, eligible extraction jobs, traceable passages, index verification and publication. Do not run the legacy `app.policies.worker` alongside it.
+The pipeline continuously handles withdrawal cleanup, eligible extraction jobs, traceable passages, index verification and publication. It acquires shared index access and closes Qdrant before sleeping between cycles, permitting API retrieval. Do not run the legacy `app.policies.worker` alongside it.
 
 ### Terminal 3 — React Frontend
 
@@ -626,6 +753,8 @@ npm.cmd run dev
 | Backend | http://127.0.0.1:8000 |
 | API Documentation | http://127.0.0.1:8000/docs |
 | Backend Health | http://127.0.0.1:8000/api/health |
+| Evidence Retrieval (POST) | http://127.0.0.1:8000/api/retrieve |
+| Local LLM Endpoint (planned runtime) | http://127.0.0.1:8080/v1/chat/completions |
 
 ## Background Pipeline Commands
 
@@ -693,6 +822,32 @@ python -B -m app.policies.pipeline --check
 | GET | `/api/sources/{pid}/{vid}/original` | Open the current original document |
 
 Management requests require the existing manager session. State-changing management requests use request-origin verification. Replacement requests supply `file` and `expected`; withdrawal requests supply `confirm` (the exact policy UUID) and `expected` (the active version UUID or null). Public evidence returns 404 for unavailable unpublished versions, 409 for superseded versions and 410 for withdrawn policies.
+
+### Question-Driven Evidence Retrieval
+
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/api/retrieve` | Retrieve ranked current policy passages and source links |
+
+No manager login is required. The question must contain non-whitespace text and be no longer than 400 characters. Example from PowerShell with the backend running:
+
+```powershell
+Invoke-RestMethod -Method Post `
+  -Uri 'http://127.0.0.1:8000/api/retrieve' `
+  -ContentType 'application/json' `
+  -Body (@{ question = 'How long do I have to submit expense claims?' } | ConvertTo-Json)
+```
+
+The response contains an `evidence` array (possibly empty), with passage ID, policy and version IDs, title, version number, extraction attempt, body, location, related IDs, original-file link, passage link and primary/keyword/semantic flags. Successful responses set `Cache-Control: no-store`.
+
+| HTTP status | Meaning |
+|---|---|
+| 200 | Retrieval completed (including no matches) |
+| 422 | Invalid question |
+| 409 | Library or evidence changed; retry the question |
+| 503 | Index busy or retrieval unavailable |
+
+This endpoint returns evidence, not an LLM-generated answer. A question-answering endpoint and question UI are planned for later sprints.
 
 ## Demo Policy Library
 
@@ -789,7 +944,7 @@ The following functionality is covered by the development acceptance tests.
 | Frontend upload workflow | ✅ Completed |
 | Demo policy verification | ✅ Completed |
 
-Earlier Sprint 01–06 development tests were archived during the earlier cleanup phase. The Sprint 07–10 test scripts and shared `rig.py` are retained for repeatable regression checks. The following new test coverage is included:
+Earlier Sprint 01–06 development tests were archived during the earlier cleanup phase. The Sprint 07–12 test scripts and shared `rig.py` are retained for repeatable regression checks. The following test coverage is included:
 
 | Testing Area | Acceptance coverage |
 |---|---|
@@ -800,6 +955,11 @@ Earlier Sprint 01–06 development tests were archived during the earlier cleanu
 | Exact withdrawal confirmation, late publication prevention and HTTP 410 | Sprint 10 |
 | Interrupted cleanup recovery, filesystem and vector removal, foreign keys | Sprint 10 |
 | Public reader and manager lifecycle | Browser walkthrough |
+| Exact identifier search, semantic paraphrase, linked exceptions and source access | Sprint 11 |
+| FTS expression safety, RRF and active-version filtering before/after replacement and withdrawal | Sprint 11 |
+| Two mocked model settings, identical evidence, strict draft shape and unchanged vector manifest | Sprint 12 |
+| Simulated HTTP failure and rejection of non-loopback model endpoints | Sprint 12 |
+| Covered/uncovered live-model contract probe | Pending — Step 2E |
 
 Stop the API and all workers before running the isolated scripts in separate Python processes. From `backend/` with the virtual environment activated:
 
@@ -808,6 +968,8 @@ python -B tests\sprint07_test.py
 python -B tests\sprint08_test.py
 python -B tests\sprint09_test.py
 python -B tests\sprint10_test.py
+python -B tests\sprint11_test.py
+python -B tests\sprint12_test.py
 python -B -m app.policies.pipeline --check
 ```
 
@@ -818,10 +980,28 @@ SPRINT 07 PASSED
 SPRINT 08 PASSED
 SPRINT 09 PASSED
 SPRINT 10 PASSED
+SPRINT 11 PASSED
+SPRINT 12 PASSED
 CHECK: 6 active / 6 policies, 32 passages, 0 cleanup pending
 ```
 
-The Sprint 09 intentional failed replacement is expected. Sprint 10 simulates a cleanup interruption and verifies recovery. The four scripts use temporary catalogs; their policy counts differ from the real six-policy baseline.
+The Sprint 09 intentional failed replacement is expected. Sprint 10 simulates a cleanup interruption and verifies recovery. The six scripts use temporary catalogs; their policy counts differ from the real six-policy baseline. Sprint 11 uses the actual cached embedding model; Sprint 12 mocks HTTP responses and does not require a live LLM. The messages above are expected acceptance outputs, not independently recorded test results. Stop on any failed assertion.
+
+### Live Model Acceptance (Pending)
+
+Once the local llama.cpp server is installed and running with matching environment settings, run from `backend/`:
+
+```powershell
+python -B -m scripts.model_probe
+```
+
+Expected final output:
+
+```text
+LIVE MODEL PROBE PASSED
+```
+
+The probe checks an exact 42-day fictional excerpt for a covered question and requires `no_answer` with no claims for an unrelated parking-fee question. It never opens the policy catalog or vector index. Passing this probe is required before marking Sprint 12 complete; it is not a comprehensive model accuracy test.
 
 From `frontend/`, validate the interface with `npm.cmd run lint` and `npm.cmd run build`. Use the browser lifecycle exercise to verify upload, edit, replace, cancel withdrawal, withdraw, source responses and sign-out.
 
@@ -839,8 +1019,8 @@ From `frontend/`, validate the interface with `npm.cmd run lint` and `npm.cmd ru
 | 08 | Build the search index | 40% | ✅ Completed |
 | 09 | Edit and replace policies | 45% | ✅ Completed |
 | 10 | Delete policies | 50% | ✅ Completed |
-| 11 | Retrieve relevant evidence | 55% | 🔜 Next |
-| 12 | Make the answering model swappable | 60% | ⏳ Pending |
+| 11 | Retrieve relevant evidence | 55% | ✅ Completed |
+| 12 | Make the answering model swappable | 60% | 🔄 In progress — live probe pending |
 | 13 | Generate policy-only answers | 65% | ⏳ Pending |
 | 14 | Verify claims and citations | 70% | ⏳ Pending |
 | 15 | Build the question page | 75% | ⏳ Pending |
@@ -852,14 +1032,24 @@ From `frontend/`, validate the interface with `npm.cmd run lint` and `npm.cmd ru
 
 ## Next Development Phase
 
-### Sprint 11 — Retrieve Relevant Evidence
+### Sprint 12 — Step 2E: Configure and Test the Local LLM
 
-The next phase will turn the existing local semantic and keyword indexes into a question-driven evidence retrieval system. Planned work includes querying both indexes, restricting retrieval to currently published active versions, merging and ranking relevant evidence, and returning source-linked passages for later answer generation. Retrieval ranking and question answering are not yet implemented.
+- Install and start the planned llama.cpp runtime and SmolLM3-3B GGUF answering model on loopback.
+- Confirm the model alias, endpoint, context size and output configuration.
+- Run `python -B -m scripts.model_probe` and verify `LIVE MODEL PROBE PASSED`.
+- Complete Sprint 12 and advance to 60% only after the adapter and live probe acceptance checks pass.
+
+### Sprint 13 — Generate Policy-Only Answers
+
+After Sprint 12, integrate the retrieved evidence with the model adapter. Planned work includes request-local excerpt labels, policy-only drafting, abstention, source resolution and a public answer endpoint. Sprint 14 will strengthen claim/citation verification and conflict handling; Sprint 15 will add the React question page.
 
 ## Current Limitations
 
-- Hybrid query retrieval, ranking and evidence selection are not yet implemented.
-- Local answering model integration, policy-only answer generation, claim and citation verification, and conflict detection remain planned.
+- Hybrid retrieval is implemented with initial ranking parameters; relevance and thresholds require broader evaluation.
+- The local answering-model adapter and mocked tests are implemented; real llama.cpp inference has not yet been verified at this checkpoint.
+- End-to-end policy-only answer generation, claim and citation verification, and conflict detection remain planned.
+- The adapter enforces a structured response contract, not semantic correctness or complete resistance to prompt injection.
+- The local Qdrant store is serialized across API retrieval and the pipeline; long processing cycles can temporarily make retrieval unavailable.
 - The current reader and manager interfaces are interim development interfaces; the full question page and management dashboard are later milestones.
 - Complex document layouts and uncertain OCR results can require review.
 - The current local development pipeline uses Windows-specific locking and path checks; deployment portability and containerization are later milestones.
@@ -868,15 +1058,19 @@ The next phase will turn the existing local semantic and keyword indexes into a 
 
 ## Project Status
 
-**Version:** 0.10.0
+**Version:** 0.12.0
 
-**Completed Sprints:** 10 / 20
+**Completed Sprints:** 11 / 20 (assuming local Sprint 11 acceptance passed)
 
-**Overall Completion:** 50%
+**Overall Completion:** 55%
 
-**Remaining Sprints:** 10
+**Remaining Sprints:** 9 (including Sprint 12 in progress)
 
-**Next Milestone:** Sprint 11 — Retrieve Relevant Evidence
+**Current Checkpoint:** Sprint 12, Step 2D — Model adapter acceptance testing
+
+**Next Step:** Step 2E — Local LLM setup and live model probe
+
+**Next Milestone:** Sprint 12 completion (60%), followed by Sprint 13 — Generate Policy-Only Answers
 
 ---
 

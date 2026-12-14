@@ -15,7 +15,8 @@ from app.config import (
     FRONTEND_URL,
 )
 
-from app.policies.catalog import install
+from app.policies.pipeline import setup
+from app.qa.routes import router as question_router
 from app.policies.withdraw import router as withdraw_router
 from app.policies.edits import router as edits_router
 from app.policies.sources import router as source_router
@@ -30,8 +31,11 @@ from app.policies.routes import (
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     DATA_DIR.mkdir(parents=True, exist_ok=True)
+
     initialize_session_database()
-    install()
+
+    setup()
+
     yield
 
 
@@ -60,6 +64,7 @@ app.include_router(results_router)
 app.include_router(source_router)
 app.include_router(withdraw_router)
 app.include_router(edits_router)
+app.include_router(question_router)
 
 
 @app.get("/", tags=["System"])

@@ -7,11 +7,12 @@ import traceback
 from .catalog import (
     candidates,
     catalog,
-    exclusive,
     install,
     pending,
     rows_for,
 )
+
+from .access import locked, IndexBusy
 from .passages import prepare
 from .vectors import indexed, manifest, stage, store
 from .worker import eligible, process
@@ -202,33 +203,38 @@ def main():
 
     args = parser.parse_args()
 
-    with exclusive():
-        setup()
+    while True:
+        try:
+            # Do not hold the directory lock while the worker sleeps.
+            with locked(), store() as client:
+                setup()
 
-        with store() as client:
-            if args.check:
-                return check(client)
+                if args.check:
+                    return check(client)
 
-            while True:
-                try:
-                    cycle(client, args.retry)
+                cycle(client, args.retry)
 
-                except Exception:
-                    if not args.watch:
-                        raise
+            if not args.watch:
+                print("Worker pass finished.")
+                return
 
-                    traceback.print_exc()
-                    time.sleep(10)
+        except IndexBusy as exc:
+            if not args.watch:
+                raise SystemExit(str(exc)) from exc
 
-                if not args.watch:
-                    print("Worker pass finished.")
-                    return
+        except Exception:
+            if not args.watch:
+                raise
 
-                time.sleep(2)
+            traceback.print_exc()
+            time.sleep(10)
+
+        time.sleep(2)
 
 
 if __name__ == "__main__":
     try:
         main()
+
     except KeyboardInterrupt:
         print("Worker stopped. Restart to resume.")
