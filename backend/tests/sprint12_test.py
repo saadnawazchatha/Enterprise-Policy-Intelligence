@@ -52,14 +52,40 @@ with fixture() as api:
     def mock(req):
         data = json.loads(req.content)
 
+        # Verify that the supplied evidence remains unchanged.
         assert json.loads(
             data["messages"][1]["content"]
         )["excerpts"] == excerpts
 
+        # Verify schema-constrained structured output.
         assert (
             data["response_format"]["type"]
-            == "json_object"
+            == "json_schema"
         )
+
+        assert (
+            data["response_format"]["json_schema"]["strict"]
+            is True
+        )
+
+        schema = data["response_format"]["json_schema"]["schema"]
+
+        # Reject unexpected fields in the draft.
+        assert schema["additionalProperties"] is False
+
+        # Reject unexpected fields in individual claims.
+        assert (
+            schema["$defs"]["Claim"]["additionalProperties"]
+            is False
+        )
+
+        # Verify the required claim fields.
+        assert set(
+            schema["$defs"]["Claim"]["required"]
+        ) == {
+            "ref",
+            "quote",
+        }
 
         seen.append(
             (str(req.url), data["model"])
@@ -187,5 +213,48 @@ with fixture() as api:
                 "External endpoint allowed."
             )
 
+    # Verify that contradictory abstention responses
+    # never expose unrelated evidence.
+    for status in ["no_answer", "clarify"]:
+
+        def contradictory(req):
+            draft = {
+                "status": status,
+                "claims": [
+                    {
+                        "ref": "E1",
+                        "quote": body,
+                    }
+                ],
+            }
+
+            return httpx.Response(
+                200,
+                json={
+                    "choices": [
+                        {
+                            "finish_reason": "stop",
+                            "message": {
+                                "content": json.dumps(draft)
+                            },
+                        }
+                    ],
+                },
+            )
+
+        result = LocalChat(
+            cfg,
+            httpx.MockTransport(contradictory)
+        ).draft(
+            "Unsupported or ambiguous question",
+            excerpts
+        )
+
+        assert result.status == status
+        assert result.claims == [], (
+            "Abstention response exposed evidence."
+        )
+
+    print("ABSTENTION SAFEGUARD PASSED")
 
 print("SPRINT 12 PASSED")

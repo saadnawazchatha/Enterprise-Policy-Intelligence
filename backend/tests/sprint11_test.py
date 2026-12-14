@@ -1,4 +1,4 @@
-from rig import fixture, upload, LIB, HEAD
+from rig import fixture, upload, LIB, HEAD, MANAGE
 
 
 with fixture() as api:
@@ -9,6 +9,7 @@ with fixture() as api:
     from app.policies.vectors import stage
     from app.policies.worker import process
     from scripts.revision_samples import revision
+    from scripts.make_policies import DEST, POLICIES
     from app.qa.retrieval import fuse, expression
 
     setup()
@@ -27,17 +28,56 @@ with fixture() as api:
 
     # Pending policies must not appear in search results.
     assert search("expense claims") == []
+    assert search("FIN-202") == []
+
+    # Use the other five generated PDFs as distractors, including OCR.
+    versions = {"FIN-202": old}
+    for slug, title, code, *_ in POLICIES:
+        if code in versions:
+            continue
+        pdf = DEST / (slug + ".pdf")
+        reply = api.post(
+            MANAGE, headers=HEAD, data={"title": title},
+            files={"file": (pdf.name, pdf.read_bytes(), "application/pdf")},
+        )
+        assert reply.status_code == 202, reply.text
+        versions[code] = reply.json()["job"]["version_id"]
 
     with store() as client:
         cycle(client)
 
-    # Verify exact keyword retrieval.
-    exact = search("FIN-202")
+    # The identifier must yield the actual rule and exception from its policy.
+    for _, _, code, rule_text, exception, *_ in POLICIES:
+        exact = search(code)
+        assert {h["version_id"] for h in exact} == {versions[code]}, code
+        assert any(
+            h["keyword"] and code in h["body"].replace(" ", "-")
+            for h in exact
+        ), code
+        assert any(rule_text in h["body"] for h in exact), code
+        assert any(exception in h["body"] for h in exact), code
+        assert len({h["id"] for h in exact}) == len(exact) <= 14
+        assert sum(h["primary"] for h in exact) <= 6
 
-    assert any(
-        "FIN-202" in r["body"] and r["keyword"]
-        for r in exact
-    )
+    for query in (
+        "fin-202", "FIN 202", "FIN202", "FIN\u2011202", "What is due under FIN-202?"
+    ):
+        exact = search(query)
+        assert {h["version_id"] for h in exact} == {old}, query
+        assert any("45 calendar days" in h["body"] for h in exact)
+        assert any(h["location"].get("row") == 2 for h in exact)
+
+    assert search("FIN-20") == []
+    assert search("FIN-2020") == []
+    assert search("What is the deadline under XYZ-999?") == []
+    assert any("PKR 25000" in h["body"] for h in search("PKR 25000"))
+    assert any("45 calendar days" in h["body"]
+               for h in search("Submit expense claims within 45 days"))
+    pair = search("Compare FIN-202 and HR-101")
+    assert {h["version_id"] for h in pair} == {old, versions["HR-101"]}
+    assert any("45 calendar days" in h["body"] for h in pair)
+    assert any("20 days of annual leave" in h["body"] for h in pair)
+    print("SIX POLICY IDENTIFIERS PASSED")
 
     # Verify semantic retrieval using a paraphrased question.
     hits = search(
@@ -91,11 +131,12 @@ with fixture() as api:
     with store() as client:
         stage(client, pid, new, rows)
 
-    # Only the original active version is searchable.
-    assert all(
-        r["version_id"] == old
-        for r in search("filing deadline")
-    )
+    # The replacement has a different reference. It stays private until ready.
+    assert search("LAB-707") == []
+    assert {h["version_id"] for h in search("FIN-202")} == {old}
+    hits = search("filing deadline")
+    assert any(h["version_id"] == old for h in hits)
+    assert all(h["version_id"] != new for h in hits)
 
     # Publish the replacement.
     with store() as client:
@@ -103,13 +144,12 @@ with fixture() as api:
 
     hits = search("submit forms within 30 calendar days")
 
-    assert hits and all(
-        r["version_id"] == new
-        for r in hits
-    )
+    assert search("FIN-202") == []
+    assert {h["version_id"] for h in search("LAB-707")} == {new}
+    assert all(h["version_id"] != old for h in hits)
 
     assert any(
-        "30 calendar days" in r["body"]
+        r["version_id"] == new and "30 calendar days" in r["body"]
         for r in hits
     )
 
@@ -124,12 +164,14 @@ with fixture() as api:
     ).status_code == 200
 
     # Withdrawn evidence must disappear before physical cleanup.
-    assert search("filing deadline") == []
+    assert search("LAB-707") == []
+    assert all(h["policy_id"] != pid for h in search("filing deadline"))
 
     # Verify public access without a manager session.
     api.cookies.clear()
 
-    assert search("filing deadline") == []
+    assert search("LAB-707") == []
+    assert {h["version_id"] for h in search("HR-101")} == {versions["HR-101"]}
 
     # Reject blank questions.
     assert api.post(

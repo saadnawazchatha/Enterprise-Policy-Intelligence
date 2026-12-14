@@ -64,3 +64,6 @@ temp/
 # Operating system files
 .DS_Store
 Thumbs.db
+
+# Local Ollama model weights
+/models/

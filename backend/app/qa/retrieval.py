@@ -18,6 +18,11 @@ MAX_HITS = 14
 
 MIN_SIM = 0.55  # Initial threshold; tune on reference questions.
 
+# Accept printed references (FIN-202), compact IDs and OCR spaces (REC 606).
+REFERENCE = re.compile(
+    r"\b([A-Za-z]{2,8})([ \t]*[-\u2010-\u2014][ \t]*|[ \t]*)([0-9]{1,6})\b"
+)
+
 STOP = set("""
 a an the is are was were be been to of in on at for from by
 and or it its this that my your our i we me you they their what which who
@@ -85,7 +90,7 @@ def active_rows(db):
           ON p.active_version_id=v.id AND v.policy_id=p.id
         LEFT JOIN withdrawals w ON w.policy_id=p.id
         WHERE v.state='ready' AND w.policy_id IS NULL
-        ORDER BY s.id
+        ORDER BY v.id, s.seq
     """)
 
     result = {}
@@ -117,13 +122,62 @@ def active_rows(db):
     return result
 
 
-def keyword_rank(db, question):
+def reference_scope(question, rows) -> dict[str, list[str]] | None:
+    """Map named versions to opening passages. None means unrestricted."""
+    mentions = REFERENCE.findall(question)
+    if not mentions:
+        return None
+
+    # active_rows preserves source order within each version. Read the
+    # document header, avoiding cross-references in later clauses.
+    versions = {}
+    for key, row in rows.items():
+        versions.setdefault(row["version_id"], []).append(key)
+
+    documents = {}
+    for vid, keys in versions.items():
+        first = rows[keys[0]]
+        header = "\n".join([
+            first["title"], *first["location"].get("heading", []), first["body"]
+        ])
+        for prefix, separator, number in REFERENCE.findall(header):
+            if separator.isspace() and not prefix.isupper():
+                continue
+            documents[vid] = (prefix.upper(), number)
+            break
+
+    # Spaced prose and currency amounts should still use normal search.
+    # Recognize OCR spacing for a known prefix or a bare demo-style code.
+    prefixes = {prefix for prefix, _ in documents.values()}
+    bare_code = re.fullmatch(r"[A-Za-z]{2,4}[ \t]+[0-9]{3}", question.strip())
+    requested = {
+        (prefix.upper(), number) for prefix, separator, number in mentions
+        if not separator.isspace() or prefix.upper() in prefixes or bare_code
+    }
+    if not requested:
+        return None
+
+    # Include the identifier and the opening clause even if the latter
+    # does not repeat the code. Normal ranking fills the remaining slots.
+    return {
+        vid: versions[vid][:2]
+        for vid, code in documents.items() if code in requested
+    }
+
+
+def keyword_rank(db, question, versions=None):
     match = expression(question)
 
-    if not match:
+    if not match or (versions is not None and not versions):
         return []
 
-    return [r[0] for r in db.execute("""
+    params = [match]
+    scope = ""
+    if versions is not None:
+        scope = "AND v.id IN (SELECT value FROM json_each(?))"
+        params.append(json.dumps(versions))
+
+    return [r[0] for r in db.execute(f"""
         SELECT k.passage_id FROM keywords k
         JOIN passages s
           ON s.id=k.passage_id AND s.version_id=k.version_id
@@ -135,9 +189,10 @@ def keyword_rank(db, question):
           AND v.state='ready'
           AND w.policy_id IS NULL
           AND k.body=s.body
+          {scope}
         ORDER BY bm25(keywords), k.passage_id
         LIMIT ?
-    """, (match, POOL))]
+    """, (*params, POOL))]
 
 
 def dense_rank(client, question, rows):
@@ -205,9 +260,10 @@ def fuse(keyword, dense):
     )
 
 
-def select(rows, keyword, dense):
+def select(rows, keyword, dense, priority=()):
+    ranked = dict.fromkeys([*priority, *fuse(keyword, dense)])
     keys = [
-        k for k in fuse(keyword, dense) if k in rows
+        k for k in ranked if k in rows
     ][:PRIMARY]
 
     hits = [
@@ -274,13 +330,23 @@ def retrieve(question):
         with catalog() as db:
             stamp = snapshot(db)
             rows = active_rows(db)
-            keyword = keyword_rank(db, question)
+            scope = reference_scope(question, rows)
+            priority = []
+            if scope is not None:
+                rows = {
+                    key: row for key, row in rows.items()
+                    if row["version_id"] in scope
+                }
+                priority = [key for keys in scope.values() for key in keys]
+            keyword = keyword_rank(
+                db, question, list(scope) if scope is not None else None
+            )
 
         dense = dense_rank(client, question, rows)
 
         result = Result(
             stamp,
-            select(rows, keyword, dense)
+            select(rows, keyword, dense, priority)
         )
 
         ensure_current(result)
